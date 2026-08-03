@@ -1,0 +1,292 @@
+openapi: 3.1.0
+info:
+  title: Ranked Dating API
+  version: 0.1.0
+  description: API inicial para perfil, fotos e preferências de uma plataforma de relacionamento.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+paths:
+  /healthz:
+    get:
+      security: []
+      operationId: live
+      responses:
+        '200':
+          description: Processo ativo
+  /readyz:
+    get:
+      security: []
+      operationId: ready
+      responses:
+        '200':
+          description: API pronta
+        '503':
+          description: Banco indisponível
+  /v1/me/profile:
+    get:
+      operationId: getMyProfile
+      responses:
+        '200':
+          description: Perfil autenticado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: upsertMyProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertProfile'
+      responses:
+        '200':
+          description: Perfil criado ou atualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /v1/me/photos:
+    post:
+      operationId: addMyPhoto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [storage_path, position]
+              properties:
+                storage_path:
+                  type: string
+                  maxLength: 500
+                position:
+                  type: integer
+                  minimum: 1
+                  maximum: 6
+      responses:
+        '201':
+          description: Foto registrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Photo'
+        '409':
+          description: Posição ou caminho duplicado
+  /v1/me/photos/{photoID}:
+    delete:
+      operationId: deleteMyPhoto
+      parameters:
+        - name: photoID
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Foto removida
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/me/preferences:
+    get:
+      operationId: getMyPreferences
+      responses:
+        '200':
+          description: Preferências atuais
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: upsertMyPreferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferencesInput'
+      responses:
+        '200':
+          description: Preferências atualizadas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preferences'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Unauthorized:
+      description: Token ausente, inválido ou expirado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Recurso não encontrado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: Dados inválidos
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    UpsertProfile:
+      type: object
+      required: [display_name, birth_date, gender]
+      properties:
+        display_name:
+          type: string
+          minLength: 2
+          maxLength: 60
+        birth_date:
+          type: string
+          format: date
+        gender:
+          type: string
+          maxLength: 50
+        looking_for:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 50
+        bio:
+          type: [string, 'null']
+          maxLength: 500
+        zodiac_sign:
+          type: [string, 'null']
+          maxLength: 20
+        occupation:
+          type: [string, 'null']
+          maxLength: 120
+        education:
+          type: [string, 'null']
+          maxLength: 160
+        free_time:
+          type: [string, 'null']
+          maxLength: 300
+        city:
+          type: [string, 'null']
+          maxLength: 120
+        latitude:
+          type: [number, 'null']
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: [number, 'null']
+          minimum: -180
+          maximum: 180
+    Profile:
+      allOf:
+        - $ref: '#/components/schemas/UpsertProfile'
+        - type: object
+          required: [user_id, profile_completion, status, photos, created_at, updated_at]
+          properties:
+            user_id:
+              type: string
+              format: uuid
+            profile_completion:
+              type: integer
+              minimum: 0
+              maximum: 100
+            status:
+              type: string
+              enum: [active, paused, suspended, deleted]
+            photos:
+              type: array
+              items:
+                $ref: '#/components/schemas/Photo'
+            created_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+    Photo:
+      type: object
+      required: [id, storage_path, position, moderation_status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        storage_path:
+          type: string
+        position:
+          type: integer
+        moderation_status:
+          type: string
+          enum: [pending, approved, rejected]
+        created_at:
+          type: string
+          format: date-time
+    PreferencesInput:
+      type: object
+      required: [minimum_age, maximum_age, maximum_distance_km]
+      properties:
+        interested_in:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+        minimum_age:
+          type: integer
+          minimum: 18
+          maximum: 120
+        maximum_age:
+          type: integer
+          minimum: 18
+          maximum: 120
+        maximum_distance_km:
+          type: integer
+          minimum: 1
+          maximum: 500
+    Preferences:
+      allOf:
+        - $ref: '#/components/schemas/PreferencesInput'
+        - type: object
+          required: [updated_at]
+          properties:
+            updated_at:
+              type: string
+              format: date-time
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            request_id:
+              type: string
+            details:
+              type: object
+              additionalProperties: true
